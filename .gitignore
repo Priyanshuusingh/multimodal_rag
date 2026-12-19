@@ -10,6 +10,12 @@ ingested_files.json
 # Python
 __pycache__/
 *.pyc
+venv/
+**/venv/
+.pytest_cache/
+
+# Local runtime state
+quiz_attempts.json
 
 # OS generated files
 .DS_Store

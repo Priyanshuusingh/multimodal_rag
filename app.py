@@ -13,6 +13,8 @@ import base64
 import config
 import ingest
 import rag_chain
+import checker_page
+import question_gen
 
 
 # ─── Page Configuration ──────────────────────────────────────────────────────
@@ -455,6 +457,8 @@ if "processing" not in st.session_state:
     st.session_state.processing = False
 if "processed_files" not in st.session_state:
     st.session_state.processed_files = set()
+if "app_mode" not in st.session_state:
+    st.session_state.app_mode = "rag"
 
 
 # ─── Helper Functions ────────────────────────────────────────────────────────
@@ -557,6 +561,22 @@ def _process_uploaded_files(uploaded_files):
 
 # ─── Sidebar ─────────────────────────────────────────────────────────────────
 with st.sidebar:
+    # ── Mode Switcher ─────────────────────────────────────────────────────
+    st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
+    if st.session_state.app_mode != "rag":
+        if st.button("🔮 RAG Chat", use_container_width=True, key="switch_to_rag"):
+            st.session_state.app_mode = "rag"
+            st.rerun()
+    if st.session_state.app_mode != "question_gen":
+        if st.button("📝 Question Generator", use_container_width=True, key="switch_to_qg"):
+            st.session_state.app_mode = "question_gen"
+            st.rerun()
+    if st.session_state.app_mode != "checker":
+        if st.button("📋 Template Checker", use_container_width=True, key="switch_to_checker"):
+            st.session_state.app_mode = "checker"
+            st.rerun()
+    st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
+
     st.markdown('''
         <h2 style="
             background: linear-gradient(135deg, #1886B9, #1886B9);
@@ -629,112 +649,123 @@ with st.sidebar:
 
 # ─── Main Area ───────────────────────────────────────────────────────────────
 
-# Header
-st.markdown(
-    f"""
+if st.session_state.app_mode == "checker":
+    # ── Template Checker Mode ─────────────────────────────────────────────
+    checker_page.render_checker()
+
+elif st.session_state.app_mode == "question_gen":
+    # ── Question Generator Mode ───────────────────────────────────────────
+    question_gen.render_question_generator()
+
+else:
+    # ── RAG Chat Mode (default) ───────────────────────────────────────────
+
+    # Header
+    st.markdown(
+        f"""
 <div class="app-header">
     {crystal_img_tag}
     <h1>Multimodal <span>RAG</span></h1>
     <p>Upload PDFs with text, images & charts — ask anything.</p>
 </div>
 """,
-    unsafe_allow_html=True,
-)
-
-# Stats
-_render_stat_cards()
-
-st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
-
-# Chat history display
-if not st.session_state.chat_history:
-    st.markdown(
-        """
-    <div class="empty-state">
-        <div class="icon">📄</div>
-        <p>
-            <strong>Upload a PDF</strong> in the sidebar to get started.<br>
-            Once processed, ask any question about your documents —<br>
-            text, tables, charts, and images are all searchable.
-        </p>
-    </div>
-    """,
         unsafe_allow_html=True,
     )
-else:
-    for entry in st.session_state.chat_history:
-        role = entry["role"]
 
-        if role == "user":
-            with st.chat_message("user", avatar="👤"):
-                st.markdown(entry["content"])
-        else:
-            with st.chat_message("assistant", avatar="🔮"):
-                st.markdown(entry["content"])
+    # Stats
+    _render_stat_cards()
 
-                # Show source documents
-                if "sources" in entry and entry["sources"]:
-                    with st.expander(f"📎 Sources ({len(entry['sources'])} references)", expanded=False):
-                        for src in entry["sources"]:
-                            src_type = src.metadata.get("type", "text")
-                            source_name = src.metadata.get("source", "Unknown")
-                            page = src.metadata.get("page", "?")
+    st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
 
-                            if src_type == "image":
-                                st.markdown(
-                                    f'<div class="source-card">'
-                                    f'<div class="source-header">🖼️ {source_name} · Page {page}</div>'
-                                    f"{src.page_content[:300]}..."
-                                    f"</div>",
-                                    unsafe_allow_html=True,
-                                )
-                            else:
-                                st.markdown(
-                                    f'<div class="source-card">'
-                                    f'<div class="source-header">📝 {source_name} · Page {page}</div>'
-                                    f"{src.page_content[:300]}..."
-                                    f"</div>",
-                                    unsafe_allow_html=True,
-                                )
-
-                # Show referenced images
-                if "image_refs" in entry and entry["image_refs"]:
-                    with st.expander(f"🖼️ Referenced Images ({len(entry['image_refs'])})", expanded=False):
-                        cols = st.columns(min(len(entry["image_refs"]), 3))
-                        for idx, ref in enumerate(entry["image_refs"]):
-                            with cols[idx % 3]:
-                                try:
-                                    b64_data = ref["b64"]
-                                    st.image(
-                                        f"data:image/jpeg;base64,{b64_data}",
-                                        caption=f"{ref['source']} — Page {ref['page']}",
-                                        use_container_width=True,
-                                    )
-                                except Exception:
-                                    st.caption(f"⚠️ Image unavailable: Page {ref['page']}")
-
-
-# ─── Chat Input ──────────────────────────────────────────────────────────────
-if prompt := st.chat_input("Ask a question about your documents...", key="chat_input"):
-    indexed = get_indexed_sources()
-
-    if len(indexed) == 0:
-        st.warning("⚠️ No documents indexed yet. Upload and process a PDF first.")
+    # Chat history display
+    if not st.session_state.chat_history:
+        st.markdown(
+            """
+        <div class="empty-state">
+            <div class="icon">📄</div>
+            <p>
+                <strong>Upload a PDF</strong> in the sidebar to get started.<br>
+                Once processed, ask any question about your documents —<br>
+                text, tables, charts, and images are all searchable.
+            </p>
+        </div>
+        """,
+            unsafe_allow_html=True,
+        )
     else:
-        # Add user message
-        st.session_state.chat_history.append({"role": "user", "content": prompt})
+        for entry in st.session_state.chat_history:
+            role = entry["role"]
 
-        # Generate answer
-        with st.spinner("🔍 Searching documents and generating answer with Groq..."):
-            result = rag_chain.ask_question(prompt)
+            if role == "user":
+                with st.chat_message("user", avatar="👤"):
+                    st.markdown(entry["content"])
+            else:
+                with st.chat_message("assistant", avatar="🔮"):
+                    st.markdown(entry["content"])
 
-        # Add assistant message with sources
-        assistant_entry = {
-            "role": "assistant",
-            "content": result["answer"],
-            "sources": result["sources"],
-            "image_refs": result["image_refs"],
-        }
-        st.session_state.chat_history.append(assistant_entry)
+                    # Show source documents
+                    if "sources" in entry and entry["sources"]:
+                        with st.expander(f"📎 Sources ({len(entry['sources'])} references)", expanded=False):
+                            for src in entry["sources"]:
+                                src_type = src.metadata.get("type", "text")
+                                source_name = src.metadata.get("source", "Unknown")
+                                page = src.metadata.get("page", "?")
 
-        st.rerun()
+                                if src_type == "image":
+                                    st.markdown(
+                                        f'<div class="source-card">'
+                                        f'<div class="source-header">🖼️ {source_name} · Page {page}</div>'
+                                        f"{src.page_content[:300]}..."
+                                        f"</div>",
+                                        unsafe_allow_html=True,
+                                    )
+                                else:
+                                    st.markdown(
+                                        f'<div class="source-card">'
+                                        f'<div class="source-header">📝 {source_name} · Page {page}</div>'
+                                        f"{src.page_content[:300]}..."
+                                        f"</div>",
+                                        unsafe_allow_html=True,
+                                    )
+
+                    # Show referenced images
+                    if "image_refs" in entry and entry["image_refs"]:
+                        with st.expander(f"🖼️ Referenced Images ({len(entry['image_refs'])})", expanded=False):
+                            cols = st.columns(min(len(entry["image_refs"]), 3))
+                            for idx, ref in enumerate(entry["image_refs"]):
+                                with cols[idx % 3]:
+                                    try:
+                                        b64_data = ref["b64"]
+                                        st.image(
+                                            f"data:image/jpeg;base64,{b64_data}",
+                                            caption=f"{ref['source']} — Page {ref['page']}",
+                                            use_container_width=True,
+                                        )
+                                    except Exception:
+                                        st.caption(f"⚠️ Image unavailable: Page {ref['page']}")
+
+
+    # ─── Chat Input ──────────────────────────────────────────────────────────────
+    if prompt := st.chat_input("Ask a question about your documents...", key="chat_input"):
+        indexed = get_indexed_sources()
+
+        if len(indexed) == 0:
+            st.warning("⚠️ No documents indexed yet. Upload and process a PDF first.")
+        else:
+            # Add user message
+            st.session_state.chat_history.append({"role": "user", "content": prompt})
+
+            # Generate answer
+            with st.spinner("🔍 Searching documents and generating answer with Groq..."):
+                result = rag_chain.ask_question(prompt)
+
+            # Add assistant message with sources
+            assistant_entry = {
+                "role": "assistant",
+                "content": result["answer"],
+                "sources": result["sources"],
+                "image_refs": result["image_refs"],
+            }
+            st.session_state.chat_history.append(assistant_entry)
+
+            st.rerun()

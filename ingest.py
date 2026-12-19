@@ -64,15 +64,39 @@ class CustomRetriever:
         self.vectorstore = vectorstore
         self.byte_store = byte_store
 
+_cached_embeddings = None
+
+def _get_embeddings():
+    """Load and cache HuggingFace embeddings, preferring local cache to avoid HF Hub retries."""
+    global _cached_embeddings
+    if _cached_embeddings is not None:
+        return _cached_embeddings
+
+    prev_offline = os.environ.get("HF_HUB_OFFLINE")
+    try:
+        os.environ["HF_HUB_OFFLINE"] = "1"
+        _cached_embeddings = HuggingFaceEmbeddings(
+            model_name=config.EMBEDDING_MODEL,
+            model_kwargs={"local_files_only": True},
+        )
+    except Exception:
+        # Model not cached locally yet — allow online download
+        if prev_offline is None:
+            os.environ.pop("HF_HUB_OFFLINE", None)
+        else:
+            os.environ["HF_HUB_OFFLINE"] = prev_offline
+        _cached_embeddings = HuggingFaceEmbeddings(
+            model_name=config.EMBEDDING_MODEL
+        )
+    return _cached_embeddings
+
 def get_retriever():
     """Returns a custom retriever containing the vectorstore and byte_store."""
     # Ensure directories exist
     os.makedirs(config.CHROMA_PERSIST_DIR, exist_ok=True)
     os.makedirs(DOCSTORE_DIR, exist_ok=True)
 
-    embeddings = HuggingFaceEmbeddings(
-        model_name=config.EMBEDDING_MODEL
-    )
+    embeddings = _get_embeddings()
 
     vectorstore = Chroma(
         collection_name="multimodal_docs",
