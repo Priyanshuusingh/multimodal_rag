@@ -22,3 +22,6 @@ quiz_attempts.json
 
 # PDFs (don't commit sensitive PDFs to GitHub)
 *.pdf
+
+# Skill files
+*SKILL*.md
