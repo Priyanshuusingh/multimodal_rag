@@ -1,7 +1,3 @@
-"""
-Configuration module for the Multimodal RAG application.
-Loads environment variables and defines constants.
-"""
 
 import os
 from dotenv import load_dotenv
